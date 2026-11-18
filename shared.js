@@ -12,6 +12,13 @@
       keyUrl: "https://aistudio.google.com/apikey",
       keyHint: "AIza…",
     },
+    anthropic: {
+      name: "Anthropic (Claude)",
+      baseUrl: "https://api.anthropic.com/v1", // Anthropic's OpenAI-compatible endpoint
+      model: "claude-haiku-5-5",
+      keyUrl: "https://console.anthropic.com/settings/keys",
+      keyHint: "sk-ant-…",
+    },
     openai: { name: "OpenAI", baseUrl: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com/api-keys", keyHint: "sk-…" },
     openrouter: { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/keys", keyHint: "sk-or-…" },
     deepseek: { name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", keyUrl: "https://platform.deepseek.com/api_keys", keyHint: "sk-…" },

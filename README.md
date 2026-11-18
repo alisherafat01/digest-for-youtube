@@ -4,13 +4,15 @@
 
 <p align="center">A <b>Summary</b> button on every YouTube thumbnail. One click gives you the idea of a video in 2–3 sentences plus its key points, made from the video's subtitles by the AI model you choose.</p>
 
+<p align="center"><a href="README.fa.md">فارسی</a></p>
+
 ---
 
 ## Features
 
 - **Summary chip on every thumbnail**: home, search, subscriptions, the watch-page sidebar and playlists. You don't have to open the video.
 - **Learning vs. entertainment**: educational, technical and news videos get a summary and key points. Series, comedy, music and vlogs get a one-line intro, because they're meant to be watched; a **Summarize anyway** button is always there.
-- **Works with any AI model**: Google Gemini (free tier), OpenAI, OpenRouter, DeepSeek, Groq or any OpenAI-compatible API. Only subtitle text is sent, so cheap, fast models are enough: a 5-minute video costs about 1,500 input tokens.
+- **Works with any AI model**: Google Gemini (free tier), Anthropic Claude, OpenAI, OpenRouter, DeepSeek, Groq or any OpenAI-compatible API. Only subtitle text is sent, so cheap, fast models are enough: a 5-minute video costs about 1,500 input tokens.
 - **Uses the video's spoken language**: picks manual subtitles first, then auto-generated ones in the original language (ignoring auto-dubbed tracks), and summarizes in the language you choose (21 languages).
 - **Instant repeat views**: summaries are saved in your browser, and chips turn green (summarized) or orange (intro only).
 - **Light and dark** to match YouTube; English and Persian interface.
@@ -47,11 +49,14 @@ Changes are saved automatically. If you choose a service other than Gemini, the 
 | Service | Base URL (filled in for you) |
 |---|---|
 | Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| Anthropic (Claude) | `https://api.anthropic.com/v1` |
 | OpenAI | `https://api.openai.com/v1` |
 | OpenRouter | `https://openrouter.ai/api/v1` |
 | DeepSeek | `https://api.deepseek.com/v1` |
 | Groq | `https://api.groq.com/openai/v1` |
 | Other | any OpenAI-compatible base URL (`/chat/completions` is appended) |
+
+**Claude:** a Claude.ai Pro or Max subscription does not include API access. Create an API key (billed separately, pay as you go) at [console.anthropic.com](https://console.anthropic.com/settings/keys), choose **Anthropic (Claude)** and use a light model such as `claude-haiku-5-5`. Claude models are also available through OpenRouter.
 
 ## How it works
 

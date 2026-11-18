@@ -37,7 +37,7 @@ Upload `dist/digest-for-youtube-<version>.zip`. Increase `version` in `manifest.
   - Optional host `https://*/*`: Requested at runtime only for the single AI service address the user enters (e.g. OpenAI, OpenRouter or a self-hosted API), so the extension can send it the subtitles to summarize.
 - **Remote code:** No, I am not using remote code. All JavaScript is in the package.
 - **Data usage:** tick **Authentication information** (the user's API key, stored locally and sent only to the AI service they chose) and **Website content** (video subtitles and details, sent to that AI service to create the summary). Certify that data is not sold, not used for unrelated purposes and not used for creditworthiness.
-- **Privacy policy URL:** a public link to `PRIVACY.md`, e.g. `https://github.com/<you>/<repo>/blob/main/PRIVACY.md`. GitHub Pages works too.
+- **Privacy policy URL:** a public link to `PRIVACY.md`, e.g. `https://github.com/alisherafat01/digest-for-youtube/blob/main/PRIVACY.md`. GitHub Pages works too.
 
 ## 5. Review
 

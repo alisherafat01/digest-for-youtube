@@ -54,6 +54,18 @@ function parseJsonLoose(text) {
   throw new Error("not json");
 }
 
+function authHeaders(s) {
+  const headers = { Authorization: `Bearer ${s.apiKey}` };
+  if (/^https:\/\/api\.anthropic\.com\//.test(trimSlash(s.baseUrl) + "/")) {
+    // Anthropic: x-api-key for /models, and it rejects requests that carry an Origin
+    // (extension pages do) unless browser access is acknowledged.
+    headers["x-api-key"] = s.apiKey;
+    headers["anthropic-version"] = "2023-06-01";
+    headers["anthropic-dangerous-direct-browser-access"] = "true";
+  }
+  return headers;
+}
+
 async function checkConfig(s) {
   const origin = originPattern(trimSlash(s.baseUrl));
   if (!origin || !s.apiKey) throw new UserError(t("errNotConfigured"), "options");
@@ -79,7 +91,7 @@ async function chatJson(s, prompt, onStatus) {
   const failures = [];
   for (const [i, model] of models.entries()) {
     const r = await request(`${base}/chat/completions`, {
-      headers: { Authorization: `Bearer ${s.apiKey}` },
+      headers: authHeaders(s),
       payload: { model, messages: [{ role: "user", content: prompt }] },
     });
     if (r.ok) {
@@ -118,7 +130,7 @@ async function chatJson(s, prompt, onStatus) {
 async function listModels(s) {
   const base = trimSlash(s.baseUrl);
   if (!base) throw new Error(t("errNoBase"));
-  const r = await request(`${base}/models`, { method: "GET", headers: s.apiKey ? { Authorization: `Bearer ${s.apiKey}` } : {} });
+  const r = await request(`${base}/models`, { method: "GET", headers: s.apiKey ? authHeaders(s) : {} });
   if (r.status === 401 || r.status === 403) throw new Error(t("errModelsKey"));
   if (!r.ok) throw new Error(t("errModelsList", r.status || r.text));
   const j = JSON.parse(r.text);
