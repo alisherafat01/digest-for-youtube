@@ -1,0 +1,73 @@
+/* The "Summary" chip on YouTube thumbnails. The side panel lives in a shadow root (content.js). */
+.ytds-btn {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 13px;
+  background: rgba(15, 15, 15, 0.78);
+  color: #fff;
+  font: 600 12px/26px "Segoe UI", "Vazirmatn", Roboto, Tahoma, sans-serif;
+  cursor: pointer;
+  opacity: 0.85;
+  transition: opacity 0.15s, background 0.15s, color 0.15s;
+}
+.ytds-btn span {
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: max-width 0.18s ease;
+}
+a:hover > .ytds-btn,
+.ytds-btn:focus-visible {
+  opacity: 1;
+}
+a:hover > .ytds-btn span,
+.ytds-btn:focus-visible span,
+.ytds-btn[data-state="loading"] span {
+  max-width: 90px;
+}
+.ytds-btn:hover {
+  background: #5b4ce6;
+  color: #fff;
+}
+.ytds-btn:focus-visible {
+  outline: 2px solid #8b7cff;
+  outline-offset: 2px;
+}
+/* already summarized */
+.ytds-btn[data-state="done"] {
+  background: rgba(30, 142, 62, 0.92);
+}
+/* seen: entertainment / long video, intro only */
+.ytds-btn[data-state="seen"] {
+  background: rgba(180, 83, 9, 0.9);
+}
+.ytds-btn[data-state="loading"] {
+  background: #5b4ce6;
+  color: #fff;
+  opacity: 1;
+}
+.ytds-btn[data-state="loading"] svg {
+  animation: ytds-pulse 1s ease-in-out infinite;
+}
+@keyframes ytds-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ytds-btn,
+  .ytds-btn span {
+    transition: none;
+  }
+  .ytds-btn[data-state="loading"] svg {
+    animation: none;
+  }
+}

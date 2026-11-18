@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<!--
+  Dev harness, not part of the extension: loads the real popup.html with a stubbed chrome.* API.
+  http://localhost:8765/dev/mock-popup.html (add ?ui=fa for the Persian interface).
+  window.store is the fake chrome.storage.local; window.requests logs permission prompts.
+-->
+<script>
+const UI = new URLSearchParams(location.search).get("ui") || "en";
+const syncGet = (url) => {
+  const x = new XMLHttpRequest();
+  x.open("GET", url, false);
+  x.send();
+  return x.responseText;
+};
+const MESSAGES = JSON.parse(syncGet(`../_locales/${UI}/messages.json`));
+const store = (window.store = {});
+const granted = new Set(["https://generativelanguage.googleapis.com/*"]);
+const requests = (window.requests = []);
+window.chrome = {
+  i18n: {
+    getUILanguage: () => UI,
+    getMessage(key, subs) {
+      if (key === "@@bidi_dir") return UI === "fa" ? "rtl" : "ltr";
+      const m = MESSAGES[key]?.message;
+      if (m == null) return "";
+      return [].concat(subs ?? []).reduce((s, v, i) => s.split("$" + (i + 1)).join(String(v)), m);
+    },
+  },
+  storage: {
+    local: {
+      async get(keys) {
+        const list = keys == null ? Object.keys(store) : [].concat(keys);
+        return Object.fromEntries(list.filter((k) => k in store).map((k) => [k, structuredClone(store[k])]));
+      },
+      async set(items) { Object.assign(store, structuredClone(items)); },
+    },
+  },
+  permissions: {
+    contains: async ({ origins }) => origins.every((o) => granted.has(o)),
+    request: async ({ origins }) => { requests.push(origins.join()); origins.forEach((o) => granted.add(o)); return true; },
+  },
+  runtime: {
+    async sendMessage(msg) {
+      await new Promise((r) => setTimeout(r, 300));
+      if (msg.type === "listModels") return { ok: true, models: ["model-a", "model-b", "model-c"] };
+      if (msg.type === "testProvider") return msg.settings.apiKey === "bad" ? { ok: false, message: "The API key was rejected (401)." } : { ok: true, model: msg.settings.model };
+      if (msg.type === "clearCache") return { removed: 3 };
+    },
+  },
+};
+// load the real popup into this document; <base> makes its relative paths resolve
+document.open();
+document.write(syncGet("../popup.html").replace("<head>", '<head><base href="../">'));
+document.close();
+</script>

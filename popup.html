@@ -1,0 +1,122 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="actionTitle">Digest for YouTube settings</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #0f0f0f; --muted: #5f6368; --line: #e3e3e6; --field: #f6f6f7;
+    --accent: #5b4ce6; --accent-fg: #ffffff; --ok: #1e8e3e; --err: #c5221f; --soft: #f1f3f4; --warn-bg: #fff4e5;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1f1f1f; --fg: #f1f1f1; --muted: #aaaaaa; --line: #3a3a3d; --field: #2a2a2a;
+      --accent: #9d93ff; --accent-fg: #0f0f0f; --ok: #6dd58c; --err: #f28b82; --soft: #2c2c2c; --warn-bg: #3a2e1c;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); }
+  body { width: 380px; max-width: 100%; font: 13.5px/1.6 "Segoe UI", "Vazirmatn", Tahoma, system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+  header img { width: 28px; height: 28px; }
+  header h1 { font-size: 15px; margin: 0; flex: 1; }
+  .state { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 16px 12px; padding: 8px 12px; border-radius: 10px; font-size: 12.5px; background: var(--soft); color: var(--muted); }
+  .state button { height: 28px; flex: none; }
+  .state.ok { color: var(--ok); }
+  .state.warn { background: var(--warn-bg); color: var(--fg); }
+  main { padding: 0 16px; }
+  .intro { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+  label.f { display: block; margin-bottom: 11px; }
+  label.f > span:first-child { display: block; font-weight: 600; font-size: 12.5px; margin-bottom: 3px; }
+  .hint { display: block; font-weight: 400; color: var(--muted); font-size: 11.5px; margin-top: 3px; line-height: 1.5; }
+  input, select {
+    width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px;
+    background: var(--field); color: var(--fg); font: inherit; font-size: 13px;
+  }
+  input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .ltr { direction: ltr; text-align: left; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row > input { flex: 1; min-width: 0; }
+  button { font: inherit; font-size: 12.5px; cursor: pointer; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); white-space: nowrap; }
+  button:hover { background: var(--soft); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 700; }
+  button.link { border: 0; background: none; height: auto; padding: 0; color: var(--muted); text-decoration: underline; }
+  details { margin: 2px 0 10px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 12.5px; margin-bottom: 8px; user-select: none; }
+  .hidden { display: none !important; }
+  .actions { display: flex; gap: 8px; align-items: center; margin: 4px 0 6px; }
+  #msg { font-size: 12.5px; min-height: 20px; margin: 0 0 8px; }
+  #msg.ok { color: var(--ok); }
+  #msg.err { color: var(--err); }
+  footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--line); }
+  #saved { color: var(--ok); font-size: 12px; opacity: 0; transition: opacity .2s; }
+  #saved.on { opacity: 1; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <img src="icons/icon-48.png" alt="">
+  <h1 data-i18n="extName">Digest for YouTube</h1>
+</header>
+<div id="state" class="state">
+  <span id="stateText" role="status"></span>
+  <button type="button" id="allow" class="primary small hidden" data-i18n="allowAccess"></button>
+</div>
+
+<main>
+  <p class="intro" data-i18n="popupIntro"></p>
+
+  <label class="f"><span data-i18n="provider"></span>
+    <select id="preset"></select>
+  </label>
+
+  <label class="f" id="baseRow"><span data-i18n="baseUrl"></span>
+    <input id="baseUrl" type="url" class="ltr" spellcheck="false" placeholder="https://api.example.com/v1">
+    <span class="hint" data-i18n="baseUrlHint"></span>
+  </label>
+
+  <label class="f"><span data-i18n="apiKey"></span>
+    <span class="row"><input id="apiKey" type="password" class="ltr" autocomplete="off" spellcheck="false">
+      <button type="button" id="toggleKey" data-i18n="show"></button></span>
+    <span class="hint"><span id="keyHelp"></span> <span data-i18n="keyStoredLocal"></span></span>
+  </label>
+
+  <label class="f"><span data-i18n="model"></span>
+    <span class="row"><input id="model" type="text" class="ltr" spellcheck="false" list="models">
+      <button type="button" id="loadModels" data-i18n="loadModels" data-i18n-title="loadModelsTitle"></button></span>
+    <span class="hint" id="modelsMsg"></span>
+  </label>
+  <datalist id="models"></datalist>
+
+  <label class="f"><span data-i18n="language"></span>
+    <select id="language"></select>
+  </label>
+
+  <details>
+    <summary data-i18n="advanced"></summary>
+    <label class="f"><span data-i18n="fallbacks"></span>
+      <input id="fallbacks" type="text" class="ltr" spellcheck="false">
+      <span class="hint" data-i18n="fallbacksHint"></span></label>
+    <label class="f"><span data-i18n="maxMinutes"></span>
+      <input id="maxMinutes" type="number" min="1" max="600" class="ltr">
+      <span class="hint" data-i18n="maxMinutesHint"></span></label>
+  </details>
+
+  <div class="actions">
+    <button type="button" id="test" class="primary" data-i18n="test"></button>
+  </div>
+  <p id="msg" role="status" aria-live="polite"></p>
+</main>
+
+<footer>
+  <button type="button" id="clear" class="link" data-i18n="clearCache"></button>
+  <span id="saved" data-i18n="saved"></span>
+</footer>
+<script src="shared.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

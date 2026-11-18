@@ -1,0 +1,88 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Icon generator</title>
+<!--
+  Draws the extension icons (summary lines + sparkle on a violet tile). Serve the repo folder
+  (python -m http.server 8765), open http://localhost:8765/dev/make-icons.html and click a size
+  to download its PNG into icons/. window.iconData() returns all of them as data URLs.
+-->
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 24px; background: #f4f4f5; }
+  .row { display: flex; gap: 24px; align-items: end; margin-bottom: 16px; }
+  .dark { background: #202124; padding: 16px; border-radius: 12px; }
+  a { display: grid; justify-items: center; gap: 6px; color: inherit; text-decoration: none; }
+  canvas.zoom { image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<div class="row" id="light"></div>
+<div class="row dark" id="dark"></div>
+<script>
+const SIZES = [16, 32, 48, 128];
+
+function draw(size) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d");
+  // Chrome's guideline: the 128px icon has ~16px of transparent padding; small sizes use the full tile.
+  const pad = size >= 128 ? 12 : size >= 48 ? 3 : 0;
+  const w = size - 2 * pad;
+  const at = (fx) => pad + fx * w;
+
+  const grad = g.createLinearGradient(pad, pad, pad + w, pad + w);
+  grad.addColorStop(0, "#8b6cff");
+  grad.addColorStop(1, "#4338ca");
+  g.fillStyle = grad;
+  g.beginPath();
+  g.roundRect(pad, pad, w, w, w * 0.24);
+  g.fill();
+
+  // three summary lines
+  const small = size <= 32;
+  g.strokeStyle = "#ffffff";
+  g.lineCap = "round";
+  g.lineWidth = small ? Math.max(2, w * 0.11) : w * 0.085;
+  const lines = small
+    ? [[0.25, 0.30, 0.75], [0.25, 0.50, 0.75], [0.25, 0.70, 0.46]]
+    : [[0.24, 0.31, 0.76], [0.24, 0.49, 0.76], [0.24, 0.67, 0.50]];
+  for (const [x1, y, x2] of lines) {
+    g.beginPath();
+    g.moveTo(at(x1), at(y));
+    g.lineTo(at(x2), at(y));
+    g.stroke();
+  }
+
+  // four-point sparkle
+  const cx = at(small ? 0.70 : 0.71), cy = at(small ? 0.70 : 0.70);
+  const R = w * (small ? 0.21 : 0.19), r = R * (small ? 0.38 : 0.3);
+  g.fillStyle = "#ffe08a";
+  g.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (Math.PI / 4) * i - Math.PI / 2;
+    const rad = i % 2 ? r : R;
+    g.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+  }
+  g.closePath();
+  g.fill();
+  return c;
+}
+
+for (const host of ["light", "dark"]) {
+  for (const size of SIZES) {
+    const c = draw(size);
+    const a = document.createElement("a");
+    a.href = c.toDataURL("image/png");
+    a.download = `icon-${size}.png`;
+    const zoom = draw(size);
+    zoom.className = "zoom";
+    zoom.style.width = zoom.style.height = Math.max(64, size) + "px";
+    a.append(zoom, `${size}px`);
+    document.getElementById(host).append(a);
+  }
+}
+window.iconData = () => Object.fromEntries(SIZES.map((s) => [s, draw(s).toDataURL("image/png")]));
+</script>
+</body>
+</html>

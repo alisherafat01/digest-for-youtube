@@ -1,0 +1,174 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mock YouTube (extension dev harness)</title>
+<!--
+  Dev harness, not part of the extension. Serve the extension folder and open
+  http://localhost:8765/dev/mock-youtube.html : it loads the real youtube.js, content.js and
+  background.js with a stubbed chrome.* API and fake YouTube / model responses.
+-->
+<link rel="stylesheet" href="../content.css">
+<style>
+  body { margin: 0; font-family: Roboto, Arial, sans-serif; background: #fff; color: #0f0f0f; }
+  html[dark] body { background: #0f0f0f; color: #f1f1f1; }
+  .top { height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid #ddd; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; padding: 24px; }
+  a#thumbnail { display: block; border-radius: 12px; overflow: hidden; aspect-ratio: 16/9; background: #ccc; }
+  a#thumbnail img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #video-title { font-size: 14px; font-weight: 500; margin: 8px 0 0; display: block; color: inherit; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="top"><b>Mock YouTube</b>
+  <button onclick="document.documentElement.toggleAttribute('dark')">dark</button>
+  <button onclick="addItem()">add item (SPA)</button>
+  <button onclick="chrome.storage.local.set({apiKey: ''})">remove key</button>
+  <span id="log"></span>
+</div>
+<div class="grid" id="grid"></div>
+
+<script>
+// ---------- fake data ----------
+const VIDEOS = {
+  learn01: { title: "How Vector Databases Work {simple}", author: "ByteByteGo", sec: 754, cat: "Science & Technology", desc: 'Explains "embeddings" and {ANN} search.\nhttps://x.y' },
+  fun0001: { title: "سریال روشن - قسمت 11", author: "Televika", sec: 2890, cat: "Entertainment", desc: "قسمت یازدهم" },
+  long001: { title: "Mushrooms for the Mind | Huberman", author: "Andrew Huberman", sec: 8880, cat: "Education", desc: "Paul Stamets on fungi." },
+  fail001: { title: "This one makes the model fail", author: "Test", sec: 300, cat: "Education", desc: "x" },
+  nosub01: { title: "No subtitles here", author: "Test", sec: 400, cat: "Education", desc: "y", nosubs: true },
+};
+let extra = 0;
+function item(id) {
+  const v = VIDEOS[id] || { title: "Extra " + id };
+  const el = document.createElement("ytd-rich-item-renderer");
+  el.innerHTML = `<a id="thumbnail" href="/watch?v=${id}"><yt-image><img src="data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'><rect width='16' height='9' fill='hsl(${(id.length * 47 + id.charCodeAt(0) * 13) % 360},45%,55%)'/></svg>`)}"></yt-image></a>
+    <a id="video-title" href="/watch?v=${id}" title="${v.title}">${v.title}</a>`;
+  return el;
+}
+function addItem() { document.getElementById("grid").appendChild(item("extra" + String(++extra).padStart(2, "0"))); }
+for (const id of Object.keys(VIDEOS)) document.getElementById("grid").appendChild(item(id));
+
+// ---------- stub chrome.* ----------
+const store = {}, session = {};
+function area(obj) {
+  return {
+    async get(keys) {
+      if (keys == null) return { ...obj };
+      const list = typeof keys === "string" ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys);
+      const out = {};
+      for (const k of list) if (k in obj) out[k] = structuredClone(obj[k]);
+      return out;
+    },
+    async set(items) { Object.assign(obj, structuredClone(items)); },
+    async remove(keys) { for (const k of [].concat(keys)) delete obj[k]; },
+  };
+}
+// i18n from the real message files; ?ui=fa shows the Persian interface
+const UI = new URLSearchParams(location.search).get("ui") || "en";
+const MESSAGES = (() => {
+  const x = new XMLHttpRequest();
+  x.open("GET", `../_locales/${UI}/messages.json`, false);
+  x.send();
+  return JSON.parse(x.responseText);
+})();
+const i18n = {
+  getUILanguage: () => UI,
+  getMessage(key, subs) {
+    if (key === "@@bidi_dir") return UI === "fa" ? "rtl" : "ltr";
+    const m = MESSAGES[key]?.message;
+    if (m == null) return "";
+    return [].concat(subs ?? []).reduce((s, v, i) => s.split("$" + (i + 1)).join(String(v)), m);
+  },
+};
+window.importScripts = () => {}; // shared.js is loaded with a script tag below
+const connectListeners = [], messageListeners = [];
+function makePortPair(name) {
+  const mk = () => ({ name, _msg: [], _disc: [], onMessage: { addListener(f) { this.p._msg.push(f); } }, onDisconnect: { addListener(f) { this.p._disc.push(f); } } });
+  const a = mk(), b = mk();
+  a.onMessage.p = a; a.onDisconnect.p = a; b.onMessage.p = b; b.onDisconnect.p = b;
+  let alive = true;
+  a.postMessage = (m) => { if (!alive) throw new Error("disconnected"); setTimeout(() => b._msg.forEach((f) => f(structuredClone(m)))); };
+  b.postMessage = (m) => { if (!alive) throw new Error("disconnected"); setTimeout(() => a._msg.forEach((f) => f(structuredClone(m)))); };
+  a.disconnect = () => { if (alive) { alive = false; b._disc.forEach((f) => f()); } };
+  b.disconnect = () => { if (alive) { alive = false; a._disc.forEach((f) => f()); } };
+  return [a, b];
+}
+window.chrome = {
+  i18n,
+  permissions: { contains: async () => true },
+  storage: { local: area(store), session: area(session) },
+  runtime: {
+    connect({ name }) { const [a, b] = makePortPair(name); connectListeners.forEach((f) => f(b)); return a; },
+    onConnect: { addListener(f) { connectListeners.push(f); } },
+    onMessage: { addListener(f) { messageListeners.push(f); } },
+    sendMessage(msg) { return new Promise((res) => { messageListeners.forEach((f) => f(msg, {}, res)); log("sendMessage " + msg.type); }); },
+    openOptionsPage() { log("openOptionsPage()"); },
+  },
+  action: { openPopup: async () => log("openPopup()") },
+};
+chrome.storage.local.set({ baseUrl: "https://api.example.com/v1", apiKey: "FAKE-TEST-KEY", model: "main-model", fallbacks: "backup-model", language: UI === "fa" ? "fa" : "en" });
+function log(t) { document.getElementById("log").textContent = t; console.log("[mock]", t); }
+
+// ---------- stub fetch: YouTube app API, subtitles, chat model ----------
+const realFetch = window.fetch;
+const calls = (window.calls = []);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+window.fetch = async (url, opts = {}) => {
+  url = String(url);
+  const u = new URL(url, location.origin);
+  const ok = (body, status = 200) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+  if (u.pathname === "/youtubei/v1/player") {
+    const { videoId: id, context } = JSON.parse(opts.body);
+    calls.push(`player ${context.client.clientName} ${id} credentials=${opts.credentials}`);
+    await sleep(300);
+    const v = VIDEOS[id] || { title: "Extra " + id, author: "X", sec: 200, desc: "" };
+    return ok({
+      playabilityStatus: { status: "OK" },
+      videoDetails: { videoId: id, title: v.title, author: v.author, lengthSeconds: String(v.sec), shortDescription: v.desc },
+      captions: v.nosubs ? undefined : { playerCaptionsTracklistRenderer: {
+        // auto-dubbed video: Arabic auto subtitles exist, but the spoken language is English
+        audioTracks: [{ audioTrackId: "ar.10" }, { audioTrackId: "en-US.4" }], defaultAudioTrackIndex: 1,
+        captionTracks: [
+          { baseUrl: `https://www.youtube.com/api/timedtext?v=${id}&lang=ar&kind=asr`, languageCode: "ar", kind: "asr" },
+          { baseUrl: `https://www.youtube.com/api/timedtext?v=${id}&lang=en&kind=asr`, languageCode: "en", kind: "asr" },
+          { baseUrl: `https://www.youtube.com/api/timedtext?v=${id}&lang=fa`, languageCode: "fa" },
+        ] } },
+    });
+  }
+  if (u.pathname === "/watch") return ok("<html></html>", 500); // must not be needed
+  if (u.pathname === "/api/timedtext") {
+    calls.push(`timedtext ${u.searchParams.get("lang")} fmt=${u.searchParams.get("fmt")}`);
+    await sleep(200);
+    return ok({ events: [{ segs: [{ utf8: "today we talk" }, { utf8: " about vector" }] }, { segs: [{ utf8: "\n" }] }, { segs: [{ utf8: "databases [Music]" }] }] });
+  }
+  if (url.endsWith("/models")) return ok({ data: [{ id: "main-model" }, { id: "backup-model" }] });
+  if (url.includes("/chat/completions")) {
+    const body = JSON.parse(opts.body);
+    const text = body.messages[0].content;
+    const full = text.includes("Subtitles (may be auto-generated");
+    calls.push(`chat ${body.model} ${full ? "summary" : "caption"}`);
+    window.lastPrompt = text;
+    await sleep(full ? 1200 : 500);
+    if (text.includes("makes the model fail")) return ok({ error: { code: 503, message: "overloaded" } }, 503);
+    if (body.model === "main-model" && full) return ok({ error: { code: 429 } }, 429); // main model out of quota
+    const fun = text.includes("Televika");
+    const force = text.includes("even if it is entertainment");
+    const data = !full
+      ? { kind: fun ? "fun" : "learn", caption: "معرفی از روی عنوان و توضیحات." }
+      : fun && !force
+        ? { kind: "fun", caption: "قسمت یازدهم یک سریال طنز.", summary: "", points: [] }
+        : { kind: fun ? "fun" : "learn", caption: "توضیح ساده‌ی پایگاه‌داده‌های برداری.",
+            summary: "پایگاه‌داده‌های برداری متن را به بردار تبدیل می‌کنند و نزدیک‌ترین‌ها را پیدا می‌کنند؛ نتیجه، جستجوی معنایی سریع است.",
+            points: ["embedding یعنی تبدیل متن به عدد", "ANN جستجوی تقریبی سریع است", "برای RAG کاربرد دارد"] };
+    return ok({ choices: [{ message: { content: "```json\n" + JSON.stringify(data) + "\n```" } }], usage: { prompt_tokens: full ? 1480 : 210 } });
+  }
+  return realFetch(url, opts);
+};
+</script>
+<script src="../shared.js"></script>
+<script src="../background.js"></script>
+<script src="../youtube.js"></script>
+<script src="../content.js"></script>
+</body>
+</html>
