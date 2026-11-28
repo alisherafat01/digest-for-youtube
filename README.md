@@ -2,7 +2,7 @@
 
 <h1 align="center">Digest for YouTube</h1>
 
-<p align="center">A <b>Summary</b> button on every YouTube thumbnail. One click gives you the idea of a video in 2–3 sentences plus its key points, made from the video's subtitles by the AI model you choose.</p>
+<p align="center">A <b>Summary</b> button on every YouTube thumbnail. One click gives you the idea of a video in 2–3 sentences plus everything it covers, point by point, made from the video's subtitles by the AI model you choose.</p>
 
 <p align="center"><a href="README.fa.md">فارسی</a></p>
 
@@ -10,11 +10,14 @@
 
 ## Features
 
-- **Summary chip on every thumbnail**: home, search, subscriptions, the watch-page sidebar and playlists. You don't have to open the video.
+- **Summary chip on every thumbnail**: home, search, subscriptions, the watch-page sidebar and playlists, plus a **Summary** button under the title of the video you're watching. You don't have to open the video.
+- **Complete, not vague**: a 2–3 sentence summary, then the video's content point by point. If the speaker goes through 10 tips or experiences, you get all 10.
 - **Learning vs. entertainment**: educational, technical and news videos get a summary and key points. Series, comedy, music and vlogs get a one-line intro, because they're meant to be watched; a **Summarize anyway** button is always there.
 - **Works with any AI model**: Google Gemini (free tier), Anthropic Claude, OpenAI, OpenRouter, DeepSeek, Groq or any OpenAI-compatible API. Only subtitle text is sent, so cheap, fast models are enough: a 5-minute video costs about 1,500 input tokens.
 - **Uses the video's spoken language**: picks manual subtitles first, then auto-generated ones in the original language (ignoring auto-dubbed tracks), and summarizes in the language you choose (21 languages).
 - **Instant repeat views**: summaries are saved in your browser, and chips turn green (summarized) or orange (intro only).
+- **One panel**: the summary and the settings open in the same side panel (⚙ switches between them). Click anywhere outside it, or press Esc, to close it.
+- **Right-to-left aware**: Persian, Arabic and Urdu summaries are shown right-to-left, even in an English interface.
 - **Light and dark** to match YouTube; English and Persian interface.
 - **Private by design**: no servers, no analytics, and your API key stays in your browser. See [PRIVACY.md](PRIVACY.md).
 
@@ -36,13 +39,13 @@ Not published yet.
 
 ## Set up
 
-1. Click the extension's toolbar icon. Settings open in a small popup.
-2. Choose an **AI service** and paste your **API key**. The popup links to the page where you can create a key.
-3. Pick a **model**. Type its name, or click **List** to load the models your service offers.
+1. Open settings: click ⚙ in the summary panel on YouTube, or click the extension's toolbar icon.
+2. Choose an **AI service** and paste your **API key**. Settings link to the page where you can create a key.
+3. Pick a **model**: click the model field to open the list of models your service offers, or type a name.
 4. Choose the **summary language**, then click **Test connection**.
 5. Open YouTube and click **Summary** on any thumbnail.
 
-Changes are saved automatically. If you choose a service other than Gemini, the popup asks once for permission to reach that service's address.
+Changes are saved automatically. If you choose a service other than Gemini, settings ask once for permission to reach that service's address.
 
 **Free option:** create a Google Gemini key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and keep the default models (`gemini-3.5-flash-lite`, falling back to `gemini-3.5-flash`). The free tier has daily limits; when the main model is busy or out of quota, the fallback models are tried in turn.
 
@@ -63,7 +66,8 @@ Changes are saved automatically. If you choose a service other than Gemini, the 
 1. When you click **Summary**, the extension asks YouTube for the video's details and subtitle tracks the way YouTube's mobile app does. The subtitle links on the normal watch page only work for the player itself, which is why most transcript extensions only work on the video that is playing. This approach works from any thumbnail and needs no YouTube login.
 2. It picks the best track (manual subtitles in the spoken language first) and downloads the text.
 3. It sends the title, description and subtitles to your AI service in a single request. The model decides whether the video is for learning or entertainment and writes the summary and key points as JSON.
-4. Videos without subtitles, live streams and videos longer than your limit (60 minutes by default) only get a one-line intro from the title and description.
+4. Videos longer than an hour ask for confirmation first, since they take longer and use more tokens.
+5. Videos without subtitles and live streams only get a one-line intro from the title and description. If a video has subtitles but YouTube refuses them for a moment (this happens on busy shared IPs, such as VPNs), you get an error with **Try again** instead.
 
 ## Limitations
 
@@ -82,7 +86,7 @@ There is no build step: the extension is plain JavaScript (Manifest V3).
 | `youtube.js` | Reads video details and subtitles from YouTube |
 | `content.js`, `content.css` | Thumbnail chips and the summary panel (Shadow DOM) |
 | `background.js` | AI requests, fallback models, prompts, cache |
-| `popup.html`, `popup.js` | Settings popup, also used as the options page |
+| `popup.html`, `popup.js` | Settings: the toolbar popup, the options page and the settings view in the panel |
 | `_locales/` | Interface text (`en`, `fa`) |
 | `icons/` | Extension icons; regenerate with `dev/make-icons.html` |
 | `dev/` | Test pages with a fake YouTube and AI service (not part of the extension) |

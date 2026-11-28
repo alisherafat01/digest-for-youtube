@@ -36,6 +36,7 @@ const VIDEOS = {
   long001: { title: "Mushrooms for the Mind | Huberman", author: "Andrew Huberman", sec: 8880, cat: "Education", desc: "Paul Stamets on fungi." },
   fail001: { title: "This one makes the model fail", author: "Test", sec: 300, cat: "Education", desc: "x" },
   nosub01: { title: "No subtitles here", author: "Test", sec: 400, cat: "Education", desc: "y", nosubs: true },
+  blocked: { title: "Subtitles refused (429)", author: "Test", sec: 500, cat: "Education", desc: "z", blocked: true },
 };
 let extra = 0;
 function item(id) {
@@ -104,6 +105,8 @@ window.chrome = {
     onMessage: { addListener(f) { messageListeners.push(f); } },
     sendMessage(msg) { return new Promise((res) => { messageListeners.forEach((f) => f(msg, {}, res)); log("sendMessage " + msg.type); }); },
     openOptionsPage() { log("openOptionsPage()"); },
+    // the settings iframe loads the popup harness, which brings its own chrome.* stub
+    getURL: (path) => path.startsWith("popup.html") ? `/dev/mock-popup.html${path.slice(10)}&ui=${UI}` : "/" + path,
   },
   action: { openPopup: async () => log("openPopup()") },
 };
@@ -140,6 +143,7 @@ window.fetch = async (url, opts = {}) => {
   if (u.pathname === "/api/timedtext") {
     calls.push(`timedtext ${u.searchParams.get("lang")} fmt=${u.searchParams.get("fmt")}`);
     await sleep(200);
+    if (u.searchParams.get("v") === "blocked") return ok("", 429);
     return ok({ events: [{ segs: [{ utf8: "today we talk" }, { utf8: " about vector" }] }, { segs: [{ utf8: "\n" }] }, { segs: [{ utf8: "databases [Music]" }] }] });
   }
   if (url.endsWith("/models")) return ok({ data: [{ id: "main-model" }, { id: "backup-model" }] });

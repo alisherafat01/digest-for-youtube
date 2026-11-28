@@ -23,7 +23,7 @@ Upload `dist/digest-for-youtube-<version>.zip`. Increase `version` in `manifest.
 - **Category:** Productivity (or Education).
 - **Language:** English (Persian is included as a second locale).
 - **Icon:** `icons/icon-128.png`.
-- **Screenshots:** at least 1, ideally 3–5, **1280×800** (or 640×400) PNG/JPEG. For example: the panel with a summary, an entertainment video's intro, the settings popup, and the chips on the home page.
+- **Screenshots:** at least 1, ideally 3–5, **1280×800** (or 640×400) PNG/JPEG. For example: the panel with a summary, an entertainment video's intro, the settings view, and the chips on the home page.
 - **Small promo tile:** 440×280 PNG/JPEG (required).
 - **Marquee promo tile:** 1400×560 (optional).
 

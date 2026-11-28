@@ -4,19 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-i18n="actionTitle">Digest for YouTube settings</title>
+<!--
+  Settings: the toolbar popup, the options page, and (with ?embed=1&theme=light|dark) the
+  settings view inside the summary panel on YouTube.
+-->
 <style>
   :root {
     --bg: #ffffff; --fg: #0f0f0f; --muted: #5f6368; --line: #e3e3e6; --field: #f6f6f7;
     --accent: #5b4ce6; --accent-fg: #ffffff; --ok: #1e8e3e; --err: #c5221f; --soft: #f1f3f4; --warn-bg: #fff4e5;
+    --hover: #ecebff;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
       --bg: #1f1f1f; --fg: #f1f1f1; --muted: #aaaaaa; --line: #3a3a3d; --field: #2a2a2a;
       --accent: #9d93ff; --accent-fg: #0f0f0f; --ok: #6dd58c; --err: #f28b82; --soft: #2c2c2c; --warn-bg: #3a2e1c;
+      --hover: #34314f;
       color-scheme: dark;
     }
   }
+  :root[data-theme="dark"] {
+    --bg: #1f1f1f; --fg: #f1f1f1; --muted: #aaaaaa; --line: #3a3a3d; --field: #2a2a2a;
+    --accent: #9d93ff; --accent-fg: #0f0f0f; --ok: #6dd58c; --err: #f28b82; --soft: #2c2c2c; --warn-bg: #3a2e1c;
+    --hover: #34314f;
+    color-scheme: dark;
+  }
+  /* inside the YouTube panel: same background as the panel, no header of its own */
+  :root[data-embed] { --bg: #ffffff; }
+  :root[data-embed][data-theme="dark"] { --bg: #212121; }
+  :root[data-embed] header { display: none; }
+  :root[data-embed] body { width: auto; }
+  :root[data-embed] .state { margin-top: 14px; }
+
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--fg); }
   body { width: 380px; max-width: 100%; font: 13.5px/1.6 "Segoe UI", "Vazirmatn", Tahoma, system-ui, sans-serif; }
@@ -29,8 +48,8 @@
   .state.warn { background: var(--warn-bg); color: var(--fg); }
   main { padding: 0 16px; }
   .intro { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
-  label.f { display: block; margin-bottom: 11px; }
-  label.f > span:first-child { display: block; font-weight: 600; font-size: 12.5px; margin-bottom: 3px; }
+  .f { display: block; margin-bottom: 11px; }
+  .f > .lbl, label.f > span:first-child { display: block; font-weight: 600; font-size: 12.5px; margin-bottom: 3px; }
   .hint { display: block; font-weight: 400; color: var(--muted); font-size: 11.5px; margin-top: 3px; line-height: 1.5; }
   input, select {
     width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px;
@@ -44,6 +63,19 @@
   button:hover { background: var(--soft); }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 700; }
   button.link { border: 0; background: none; height: auto; padding: 0; color: var(--muted); text-decoration: underline; }
+
+  /* model combobox: the whole field opens the list */
+  .combo-box { position: relative; direction: ltr; }
+  .combo-box input { padding-right: 34px; cursor: pointer; }
+  .combo-btn { position: absolute; top: 1px; right: 1px; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 14px; }
+  .combo-btn:hover { background: var(--soft); }
+  .combo-list { list-style: none; margin: 4px 0 0; padding: 4px; max-height: 220px; overflow-y: auto; direction: ltr;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
+  .combo-list li { padding: 5px 10px; border-radius: 7px; cursor: pointer; font-size: 13px; overflow-wrap: anywhere; }
+  .combo-list li[aria-selected="true"] { font-weight: 700; color: var(--accent); }
+  .combo-list li.active { background: var(--hover); }
+  .combo-list li.empty { color: var(--muted); cursor: default; }
+
   details { margin: 2px 0 10px; }
   summary { cursor: pointer; color: var(--muted); font-size: 12.5px; margin-bottom: 8px; user-select: none; }
   .hidden { display: none !important; }
@@ -64,7 +96,7 @@
 </header>
 <div id="state" class="state">
   <span id="stateText" role="status"></span>
-  <button type="button" id="allow" class="primary small hidden" data-i18n="allowAccess"></button>
+  <button type="button" id="allow" class="primary hidden" data-i18n="allowAccess"></button>
 </div>
 
 <main>
@@ -85,12 +117,16 @@
     <span class="hint"><span id="keyHelp"></span> <span data-i18n="keyStoredLocal"></span></span>
   </label>
 
-  <label class="f"><span data-i18n="model"></span>
-    <span class="row"><input id="model" type="text" class="ltr" spellcheck="false" list="models">
-      <button type="button" id="loadModels" data-i18n="loadModels" data-i18n-title="loadModelsTitle"></button></span>
+  <div class="f">
+    <span class="lbl" id="modelLabel" data-i18n="model"></span>
+    <div class="combo-box">
+      <input id="model" type="text" class="ltr" spellcheck="false" autocomplete="off" role="combobox"
+        aria-labelledby="modelLabel" aria-autocomplete="list" aria-expanded="false" aria-controls="modelList">
+      <button type="button" id="modelToggle" class="combo-btn" tabindex="-1" data-i18n-title="loadModelsTitle">▾</button>
+    </div>
+    <ul id="modelList" class="combo-list hidden" role="listbox" aria-labelledby="modelLabel"></ul>
     <span class="hint" id="modelsMsg"></span>
-  </label>
-  <datalist id="models"></datalist>
+  </div>
 
   <label class="f"><span data-i18n="language"></span>
     <select id="language"></select>
@@ -101,9 +137,6 @@
     <label class="f"><span data-i18n="fallbacks"></span>
       <input id="fallbacks" type="text" class="ltr" spellcheck="false">
       <span class="hint" data-i18n="fallbacksHint"></span></label>
-    <label class="f"><span data-i18n="maxMinutes"></span>
-      <input id="maxMinutes" type="number" min="1" max="600" class="ltr">
-      <span class="hint" data-i18n="maxMinutesHint"></span></label>
   </details>
 
   <div class="actions">

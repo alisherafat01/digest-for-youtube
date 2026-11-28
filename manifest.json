@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "short_name": "Digest",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "__MSG_extDescription__",
   "homepage_url": "https://github.com/alisherafat01/digest-for-youtube",
   "default_locale": "en",
@@ -53,5 +53,19 @@
   "options_ui": {
     "page": "popup.html",
     "open_in_tab": false
-  }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "popup.html",
+        "popup.js",
+        "shared.js",
+        "icons/*",
+        "_locales/*"
+      ],
+      "matches": [
+        "https://www.youtube.com/*"
+      ]
+    }
+  ]
 }

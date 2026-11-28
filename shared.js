@@ -34,9 +34,12 @@
     apiKey: "",
     model: PRESETS.gemini.model,
     fallbacks: PRESETS.gemini.fallbacks,
-    maxMinutes: 60,
     language: "", // empty = the browser's language
   };
+
+  const LONG_SECONDS = 3600; // longer videos ask for confirmation before summarizing
+  const RTL_LANGUAGES = ["fa", "ar", "ur", "he", "ps", "ckb", "sd", "yi"];
+  const isRtl = (code) => RTL_LANGUAGES.includes(String(code || "").split("-")[0].toLowerCase());
 
   const uiLanguage = () => globalThis.chrome?.i18n?.getUILanguage?.() || "en";
 
@@ -55,7 +58,6 @@
   async function getSettings() {
     const s = { ...DEFAULTS, ...(await chrome.storage.local.get(Object.keys(DEFAULTS))) };
     s.language = normalizeLanguage(s.language);
-    s.maxMinutes = Math.max(1, Number(s.maxMinutes) || DEFAULTS.maxMinutes);
     return s;
   }
 
@@ -71,6 +73,18 @@
     } catch {
       return code;
     }
+  }
+
+  // Cache entries carry v (format version) and lang (summary language). Reused only when in the
+  // current language; skipped "long" (old versions) and "notranscript" from before v2 (a
+  // download failure could be stored as "no subtitles") are redone.
+  const CACHE_VERSION = 2;
+  function usableCache(cached, language, force) {
+    if (!cached) return false;
+    if (cached.skipped === "long") return false;
+    if (cached.skipped === "notranscript" && !(cached.v >= CACHE_VERSION)) return false;
+    if (cached.lang && cached.lang !== language) return false;
+    return Boolean(cached.summary || !force);
   }
 
   const trimSlash = (s) => String(s || "").trim().replace(/\/+$/, "");
@@ -89,6 +103,10 @@
     LANGUAGES,
     DEFAULTS,
     CACHE_PREFIX: "sum:",
+    LONG_SECONDS,
+    isRtl,
+    CACHE_VERSION,
+    usableCache,
     uiLanguage,
     defaultLanguage,
     normalizeLanguage,

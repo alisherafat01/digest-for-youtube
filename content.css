@@ -71,3 +71,35 @@ a:hover > .ytds-btn span,
     animation: none;
   }
 }
+
+/* The Summary button under the video title on watch pages. */
+.ytds-watch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin: 8px 0 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: #5b4ce6;
+  color: #fff;
+  font: 500 14px/32px Roboto, "Segoe UI", "Vazirmatn", Tahoma, sans-serif;
+  cursor: pointer;
+}
+.ytds-watch-btn:hover {
+  background: #4a3bd6;
+}
+.ytds-watch-btn:focus-visible {
+  outline: 2px solid #8b7cff;
+  outline-offset: 2px;
+}
+.ytds-watch-btn[data-state="done"] {
+  background: #1e8e3e;
+}
+.ytds-watch-btn[data-state="seen"] {
+  background: #b45309;
+}
+.ytds-watch-btn[data-state="loading"] svg {
+  animation: ytds-pulse 1s ease-in-out infinite;
+}

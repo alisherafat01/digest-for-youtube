@@ -1,11 +1,13 @@
-// Content script on youtube.com: puts a "Summary" chip on every video thumbnail and shows the
-// result in a side panel. Video details and subtitles come from youtube.js; model calls happen in
+// Content script on youtube.com: puts a "Summary" chip on every video thumbnail and a Summary
+// button under the title on watch pages, and shows results in a side panel that can switch to
+// the settings view. Video details and subtitles come from youtube.js; model calls happen in
 // background.js. shared.js and youtube.js are loaded before this file.
 (() => {
   "use strict";
 
-  const { t, getSettings, uiLanguage, CACHE_PREFIX } = ytds;
+  const { t, getSettings, uiLanguage, isRtl, usableCache, LONG_SECONDS, CACHE_PREFIX } = ytds;
   const BTN = "ytds-btn";
+  const WATCH_BTN = "ytds-watch-btn";
   const DIR = t("@@bidi_dir") === "rtl" ? "rtl" : "ltr";
   const ICON =
     '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" ' +
@@ -33,8 +35,11 @@
     return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   }
 
-  // A cached result counts if it is in the current summary language (old entries have no lang).
-  const usable = (cached, lang, force) => cached && (!cached.lang || cached.lang === lang) && (cached.summary || !force);
+  // "Label: text" -> bold label (the prompt asks for labels on enumerated items)
+  function pointHtml(p) {
+    const m = String(p).match(/^([^:：\n]{2,70})[:：]\s+([\s\S]+)$/);
+    return m ? `<b>${esc(m[1])}:</b> ${esc(m[2])}` : esc(p);
+  }
 
   // ---------- thumbnail chips ----------
   function titleNear(a) {
@@ -75,6 +80,30 @@
     return b;
   }
 
+  // the Summary button under the title of the watch page
+  function makeWatchButton() {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = WATCH_BTN;
+    b.title = t("chipTitle");
+    b.innerHTML = `${ICON}<span>${esc(t("chipLabel"))}</span>`;
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = new URLSearchParams(location.search).get("v");
+      const title = document.querySelector("ytd-watch-metadata #title h1, #above-the-fold #title h1")?.textContent?.trim();
+      if (id) panel.open(id, title || "");
+    });
+    return b;
+  }
+
+  function placeWatchButton() {
+    if (location.pathname !== "/watch") return null;
+    const host = document.querySelector("ytd-watch-metadata #title, #above-the-fold #title");
+    if (!host) return null;
+    return host.querySelector(`:scope > .${WATCH_BTN}`) || host.appendChild(makeWatchButton());
+  }
+
   let scanTimer = 0;
   function scheduleScan() {
     clearTimeout(scanTimer);
@@ -83,6 +112,7 @@
 
   async function scan() {
     const ids = new Map(); // id -> [buttons]
+    const add = (id, b) => (ids.has(id) ? ids.get(id).push(b) : ids.set(id, [b]));
     for (const a of document.querySelectorAll('a[href*="/watch?v="]')) {
       // only thumbnail links (they hold an image), not titles or channel links
       if (!a.querySelector("img, yt-image, yt-thumbnail-view-model")) continue;
@@ -94,14 +124,18 @@
         b = makeButton();
         a.appendChild(b);
       }
-      if (!ids.has(id)) ids.set(id, []);
-      ids.get(id).push(b);
+      add(id, b);
     }
+    const watchBtn = placeWatchButton();
+    const watchId = new URLSearchParams(location.search).get("v");
+    if (watchBtn && watchId) add(watchId, watchBtn);
     if (!ids.size) return;
+    const { language } = await getSettings();
     const cache = await chrome.storage.local.get([...ids.keys()].map((id) => CACHE_PREFIX + id));
     for (const [id, buttons] of ids) {
       const c = cache[CACHE_PREFIX + id];
-      const state = panel.loadingId === id ? "loading" : c ? (c.summary ? "done" : "seen") : "";
+      const ok = usableCache(c, language, false);
+      const state = panel.loadingId === id ? "loading" : ok ? (c.summary ? "done" : "seen") : "";
       for (const b of buttons) {
         if ((b.dataset.state || "") !== state) b.dataset.state = state;
       }
@@ -113,6 +147,10 @@
       const b = a.querySelector(`:scope > .${BTN}`);
       if (b) b.dataset.state = state;
     }
+    if (new URLSearchParams(location.search).get("v") === id) {
+      const b = document.querySelector(`.${WATCH_BTN}`);
+      if (b) b.dataset.state = state;
+    }
   }
 
   // ---------- side panel ----------
@@ -122,7 +160,7 @@
       --bg: #ffffff; --fg: #0f0f0f; --muted: #606060; --line: #e5e5e5; --soft: #f2f2f2;
       --accent: #5b4ce6; --accent-fg: #ffffff; --ok: #1e8e3e; --fun: #b45309; --err: #c5221f;
       --shadow: 0 8px 32px rgba(0,0,0,.18);
-      position: fixed; top: 64px; right: 16px; bottom: 16px; width: min(420px, calc(100vw - 32px));
+      position: fixed; top: 64px; right: 16px; bottom: 16px; width: min(440px, calc(100vw - 32px));
       display: flex; flex-direction: column; text-align: start;
       background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 16px;
       box-shadow: var(--shadow); z-index: 2147483000; overflow: hidden;
@@ -135,12 +173,15 @@
       --accent: #9d93ff; --accent-fg: #0f0f0f; --ok: #6dd58c; --fun: #f6b26b; --err: #f28b82;
       --shadow: 0 8px 32px rgba(0,0,0,.6);
     }
-    header { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+    header { display: flex; align-items: center; gap: 4px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); }
     header .brand { font-weight: 700; font-size: 15px; flex: 1; }
     button { font: inherit; color: inherit; cursor: pointer; }
-    .icon { background: none; border: 0; width: 32px; height: 32px; border-radius: 50%; font-size: 18px; line-height: 1; }
-    .icon:hover { background: var(--soft); }
+    .icon { background: none; border: 0; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; line-height: 1; }
+    .icon:hover, .icon.on { background: var(--soft); }
     .body { padding: 16px; overflow-y: auto; flex: 1; }
+    .settings { flex: 1; border: 0; width: 100%; display: block; background: var(--bg); }
+    .wrap.view-settings .body, .wrap.view-settings .actions { display: none; }
+    .wrap:not(.view-settings) .settings { display: none; }
     .title { font-size: 16px; font-weight: 700; line-height: 1.5; margin: 0 0 4px; }
     .title a { color: inherit; text-decoration: none; }
     .title a:hover { text-decoration: underline; }
@@ -152,7 +193,9 @@
     .summary { font-size: 15px; margin: 0 0 14px; padding: 12px 14px; background: var(--soft); border-radius: 12px; }
     h4 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 700; }
     ul { margin: 0 0 12px; padding-inline-start: 20px; }
-    li { margin-bottom: 4px; }
+    li { margin-bottom: 6px; }
+    [dir="rtl"] { text-align: right; }
+    [dir="ltr"] { text-align: left; }
     .note { padding: 12px 14px; border: 1px dashed var(--line); border-radius: 12px; margin-bottom: 12px; }
     .status { display: flex; gap: 10px; align-items: center; color: var(--muted); padding: 12px 14px; background: var(--soft); border-radius: 12px; margin-bottom: 12px; }
     .spin { width: 16px; height: 16px; flex: none; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: r .8s linear infinite; }
@@ -169,47 +212,68 @@
   `;
 
   const panel = {
+    host: null,
     root: null,
     wrap: null,
     port: null,
     pingTimer: 0,
     loadingId: null,
-    current: null, // { id, titleHint, video: { meta, transcript, track } }
+    view: "summary",
+    last: {}, // the last render() arguments, to come back from the settings view
+    current: null, // { id, titleHint, video, longOk }
 
     ensure() {
       if (this.root) return;
-      const host = document.createElement("div");
-      host.id = "ytds-panel-host";
-      this.root = host.attachShadow({ mode: "open" });
+      this.host = document.createElement("div");
+      this.host.id = "ytds-panel-host";
+      this.root = this.host.attachShadow({ mode: "open" });
       this.root.innerHTML = `<style>${PANEL_CSS}</style>
         <div class="wrap" role="dialog" dir="${DIR}" lang="${esc(uiLanguage())}" aria-label="${esc(t("panelTitle"))}">
           <header>
             <span class="brand">✦ ${esc(t("panelTitle"))}</span>
-            <button class="icon" data-act="options" title="${esc(t("settings"))}">⚙</button>
-            <button class="icon" data-act="close" title="${esc(t("close"))}">✕</button>
+            <button class="icon" data-act="settings" title="${esc(t("settings"))}" aria-label="${esc(t("settings"))}">⚙</button>
+            <button class="icon" data-act="close" title="${esc(t("close"))}" aria-label="${esc(t("close"))}">✕</button>
           </header>
           <div class="body"></div>
+          <iframe class="settings" title="${esc(t("settings"))}"></iframe>
           <div class="actions"></div>
         </div>`;
-      document.documentElement.appendChild(host);
+      document.documentElement.appendChild(this.host);
       this.wrap = this.root.querySelector(".wrap");
       this.root.addEventListener("click", (e) => {
         const act = e.target.closest("[data-act]")?.dataset.act;
         if (act) this.action(act);
       });
       document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && this.wrap.classList.contains("open")) this.close();
+        if (e.key === "Escape" && this.isOpen()) this.close();
       });
+      // close like a dialog when the user clicks anywhere else on the page
+      document.addEventListener(
+        "mousedown",
+        (e) => {
+          if (!this.isOpen()) return;
+          const path = e.composedPath();
+          if (path.includes(this.host)) return;
+          if (path.some((n) => n.classList?.contains(BTN) || n.classList?.contains(WATCH_BTN))) return;
+          this.close();
+        },
+        true,
+      );
     },
 
-    theme() {
-      this.wrap.classList.toggle("dark", document.documentElement.hasAttribute("dark"));
+    isOpen() {
+      return Boolean(this.wrap?.classList.contains("open"));
+    },
+
+    dark() {
+      return document.documentElement.hasAttribute("dark");
     },
 
     open(id, titleHint) {
       this.ensure();
-      this.theme();
-      this.current = { id, titleHint, video: null };
+      this.wrap.classList.toggle("dark", this.dark());
+      this.current = { id, titleHint, video: null, longOk: false };
+      this.setView("summary", false);
       this.render({ status: t("preparing") });
       requestAnimationFrame(() => this.wrap.classList.add("open"));
       this.start(false, false);
@@ -218,6 +282,7 @@
     close() {
       this.wrap?.classList.remove("open");
       this.disconnect();
+      if (this.view === "settings") this.setView("summary", false);
     },
 
     disconnect() {
@@ -232,6 +297,23 @@
       this.loadingId = null;
     },
 
+    // "summary" <-> "settings" inside the same panel
+    setView(view, rerender = true) {
+      this.view = view;
+      this.wrap.classList.toggle("view-settings", view === "settings");
+      this.root.querySelector('[data-act="settings"]').classList.toggle("on", view === "settings");
+      const frame = this.root.querySelector(".settings");
+      if (view === "settings") {
+        frame.src = chrome.runtime.getURL(`popup.html?embed=1&theme=${this.dark() ? "dark" : "light"}`);
+      } else {
+        frame.removeAttribute("src");
+        if (!rerender) return;
+        // coming back after an error (often a missing key): try again with the new settings
+        if (this.last.error && this.current) this.start(false, false);
+        else this.render(this.last);
+      }
+    },
+
     async start(force, refresh) {
       this.disconnect();
       const cur = this.current;
@@ -241,7 +323,7 @@
         const key = CACHE_PREFIX + cur.id;
         const cached = (await chrome.storage.local.get(key))[key];
         if (cur !== this.current) return;
-        if (usable(cached, settings.language, force)) {
+        if (usableCache(cached, settings.language, force)) {
           setButtonsState(cur.id, cached.summary ? "done" : "seen");
           this.render({ result: cached, fromCache: true });
           return;
@@ -257,7 +339,22 @@
         }
         if (cur !== this.current) return; // the user clicked another video meanwhile
       }
-      this.render({ status: cur.video.transcript ? t("sendingToModel") : t("preparing") });
+      const { meta, transcript, track, tracksFound, subtitleError } = cur.video;
+
+      // the video has subtitles but YouTube refused them just now: an error to retry, not "no subtitles"
+      if (!transcript && tracksFound > 0) {
+        cur.video = null;
+        const detail = subtitleError ? `HTTP ${subtitleError}` : subtitleError === 0 ? t("failNetwork") : "—";
+        this.render({ error: t("errSubtitlesBlocked", detail) });
+        return;
+      }
+      // long video: ask first, it costs more tokens and time
+      if (transcript && meta.seconds > LONG_SECONDS && !cur.longOk) {
+        cur.pending = { force, refresh };
+        this.render({ confirmLong: true });
+        return;
+      }
+      this.render({ status: transcript ? t("sendingToModel") : t("preparing") });
 
       this.loadingId = cur.id;
       setButtonsState(cur.id, "loading");
@@ -290,17 +387,22 @@
           this.render({ error: t("errDisconnected") });
         }
       });
-      const { meta, transcript, track } = cur.video;
       port.postMessage({ type: "start", meta, transcript, track, force, refresh });
     },
 
     action(act) {
       const cur = this.current;
-      if (act === "close") this.close();
-      else if (act === "options") chrome.runtime.sendMessage({ type: "openOptions" });
+      if (act === "close" || act === "cancel") this.close();
+      else if (act === "settings") this.setView(this.view === "settings" ? "summary" : "settings");
       else if (act === "force") this.start(true, false);
-      else if (act === "retry") this.start(false, true);
-      else if (act === "watch") location.href = `/watch?v=${cur.id}`;
+      else if (act === "retry") {
+        if (!cur.video?.transcript) cur.video = null; // ask YouTube again too
+        this.start(false, true);
+      }
+      else if (act === "confirmLong") {
+        cur.longOk = true;
+        this.start(cur.pending?.force || false, cur.pending?.refresh || false);
+      } else if (act === "watch") location.href = `/watch?v=${cur.id}`;
       else if (act === "copy") {
         const r = this.lastResult;
         const text = [r.title, r.summary || r.caption, ...(r.points || []).map((p) => "• " + p), `https://www.youtube.com/watch?v=${r.id}`]
@@ -313,31 +415,36 @@
       }
     },
 
-    render({ status, result, error, errorAction, fromCache } = {}) {
+    render(args = {}) {
+      this.last = args;
+      if (this.view === "settings") return; // shown when the user comes back
+      const { status, result, error, errorAction, fromCache, confirmLong } = args;
       const cur = this.current;
       const r = result;
       const m = cur.video?.meta || r;
       const title = m?.title || cur.titleHint || "…";
       const bits = [m?.channel, fmtDuration(m?.seconds), m?.category].filter(Boolean);
-      // dir="auto": the summary language may differ from the interface language
+      // the summary's own language decides its direction (e.g. a Persian summary in an English UI)
+      const textDir = r ? (isRtl(r.lang) ? "rtl" : "ltr") : "auto";
       let html = `
         <p class="title" dir="auto"><a href="/watch?v=${esc(cur.id)}">${esc(title)}</a></p>
         <div class="meta" dir="auto">${esc(bits.join(" · "))}</div>`;
       if (r?.kind) html += `<span class="badge ${r.kind}">${esc(r.kind === "fun" ? t("kindFun") : t("kindLearn"))}</span>`;
-      if (r?.caption) html += `<p class="caption" dir="auto">${esc(r.caption)}</p>`;
+      if (r?.caption) html += `<p class="caption" dir="${textDir}">${esc(r.caption)}</p>`;
 
       if (error) {
         html += `<div class="error">${esc(error)}</div>`;
+      } else if (confirmLong) {
+        html += `<div class="note">${esc(t("confirmLong", fmtDuration(m?.seconds)))}</div>`;
       } else if (r) {
         if (r.summary) {
-          html += `<h4>${esc(t("summaryHeading"))}</h4><p class="summary" dir="auto">${esc(r.summary)}</p>`;
+          html += `<h4>${esc(t("summaryHeading"))}</h4><p class="summary" dir="${textDir}">${esc(r.summary)}</p>`;
           if (r.points?.length) {
-            html += `<h4>${esc(t("pointsHeading"))}</h4><ul dir="auto">${r.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`;
+            html += `<h4>${esc(t("pointsHeading"))}</h4><ul dir="${textDir}">${r.points.map((p) => `<li>${pointHtml(p)}</li>`).join("")}</ul>`;
           }
         } else {
           const why = {
             fun: "skipFun",
-            long: "skipLong",
             live: "skipLive",
             private: "skipPrivate",
             notranscript: "skipNoTranscript",
@@ -363,11 +470,14 @@
         `<button class="btn${primary ? " primary" : ""}" data-act="${act}">${esc(t(label))}</button>`;
       let actions = "";
       if (error) {
-        actions += errorAction === "options" ? button("options", "btnOpenSettings", true) : button("retry", "btnRetry", true);
+        actions += errorAction === "options" ? button("settings", "btnOpenSettings", true) : button("retry", "btnRetry", true);
+      } else if (confirmLong) {
+        actions += button("confirmLong", "btnSummarize", true) + button("cancel", "btnCancel");
       } else if (r) {
-        if (!r.summary && (r.skipped === "fun" || r.skipped === "long")) actions += button("force", "btnForce", true);
+        if (!r.summary && r.skipped === "fun") actions += button("force", "btnForce", true);
         if (r.summary || r.caption) actions += button("copy", "btnCopy");
         if (r.summary || r.skipped === "empty") actions += button("retry", "btnResummarize");
+        if (r.skipped === "notranscript") actions += button("retry", "btnRetry");
       }
       if (!location.search.includes(`v=${cur.id}`)) actions += button("watch", "btnWatch");
       this.root.querySelector(".actions").innerHTML = actions;

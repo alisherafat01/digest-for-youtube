@@ -8,10 +8,10 @@ Digest for YouTube is a browser extension that summarizes YouTube videos from th
 
 Everything is kept in your browser's extension storage (`chrome.storage.local`) on your computer:
 
-- your settings: the AI service address, your API key, the model names, summary language and length limit;
+- your settings: the AI service address, your API key, the model names, summary language, and the model lists loaded from your AI service;
 - the summaries you have generated, so that opening them again is instant.
 
-Nothing is synced to other devices and nothing is sent to the developer. Removing the extension, or clicking **Clear saved summaries** in its popup, deletes this data.
+Nothing is synced to other devices and nothing is sent to the developer. Removing the extension, or clicking **Clear saved summaries** in its settings, deletes this data.
 
 ## What is sent, and to whom
 

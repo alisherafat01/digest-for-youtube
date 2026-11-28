@@ -5,8 +5,8 @@
 // sent to the model, so cheap text models are enough.
 importScripts("shared.js");
 
-const { t, getSettings, languageName, trimSlash, originPattern, CACHE_PREFIX } = ytds;
-const TRANSCRIPT_CHARS = 120000; // about 2 hours of speech
+const { t, getSettings, languageName, trimSlash, originPattern, usableCache, CACHE_PREFIX, CACHE_VERSION } = ytds;
+const TRANSCRIPT_CHARS = 150000; // about 2.5 hours of speech
 const RETRYABLE = [408, 429, 500, 502, 503, 504];
 
 class UserError extends Error {
@@ -175,11 +175,20 @@ function summaryPrompt(meta, lang, transcript, force) {
     "caption: one short sentence saying what the video is about.\n" +
     (force ? "Write summary and points even if it is entertainment.\n" : 'If kind is "fun", set summary to "" and points to [].\n') +
     "summary: two or three sentences that carry the whole idea: the topic, the main argument or finding, and the " +
-    "conclusion, so a reader gets it without watching. Start with the idea itself, never with a reference to the " +
-    `video (no "This video…", "In this video…", "The speaker…" or the same in ${lang}). ` +
+    "conclusion, so a reader gets it without watching. Its first words must be the subject itself, never a " +
+    'reference to the video, talk or speaker: no "This video…", "In this video…", "This talk…", "The speaker…", and ' +
+    `no equivalent in ${lang} (in Persian, for example, never start with «این ویدیو», «در این ویدیو» or «این سخنرانی»). ` +
     'Bad: "This video explains how DNS works and…". Good: "DNS turns domain names into IP addresses through…".\n' +
-    "points: 3 to 7 specific key points, one short sentence each. Keep concrete numbers, names, recommendations " +
-    "and results. Only what the subtitles actually say.\n\n" +
+    "points: the full content of the video, in order, detailed enough that the reader can rely on it instead of watching:\n" +
+    "- Include every distinct idea, step, tip, example, experience, argument, number, name, tool, recommendation and conclusion.\n" +
+    '- If the speaker goes through a set of items (e.g. "10 experiences", "5 mistakes", "3 steps"), include every one ' +
+    "of them as its own point, in the same order, with its essential explanation. Never merge, skip or group them. " +
+    'Label each with its number from the video (e.g. "Lesson 3, …: …"), so the reader can see all of them are there.\n' +
+    "- Each point is one to three sentences. Start it with a short label and a colon when that helps " +
+    '(e.g. "Mistake 3, stale beans: …").\n' +
+    "- Use as many points as the content needs (often 5 to 25). Leave out only greetings, ads or sponsor segments, " +
+    "repetition and requests to subscribe.\n" +
+    "- Only what the subtitles actually say; add nothing from outside knowledge.\n\n" +
     jsonOnly('{"kind": "fun" | "learn", "caption": "...", "summary": "...", "points": ["..."]}')
   );
 }
@@ -200,9 +209,6 @@ function excerpt(text, max = 220) {
   return out.length > max ? out.slice(0, max).replace(/\s+\S*$/, "") + "…" : out;
 }
 
-// A cached result counts if it is in the current summary language (old entries have no lang).
-const usable = (cached, s, force) => cached && (!cached.lang || cached.lang === s.language) && (cached.summary || !force);
-
 // ---------- the job ----------
 async function run({ meta, transcript, track, force, refresh }, send) {
   const key = CACHE_PREFIX + meta.id;
@@ -210,17 +216,16 @@ async function run({ meta, transcript, track, force, refresh }, send) {
   await checkConfig(s);
   const status = (text) => send({ type: "status", text });
   const cached = refresh ? null : (await chrome.storage.local.get(key))[key];
-  if (usable(cached, s, force)) {
+  if (usableCache(cached, s.language, force)) {
     send({ type: "done", result: cached, fromCache: true });
     return;
   }
 
   const lang = languageName(s.language, "en");
-  const result = { id: meta.id, title: meta.title, channel: meta.channel, seconds: meta.seconds, lang: s.language, at: Date.now() };
+  const result = { id: meta.id, title: meta.title, channel: meta.channel, seconds: meta.seconds, lang: s.language, v: CACHE_VERSION, at: Date.now() };
   let skipped = null;
   if (meta.live) skipped = "live";
   else if (!transcript) skipped = meta.playable && meta.playable !== "OK" ? "private" : "notranscript";
-  else if (!force && meta.seconds > s.maxMinutes * 60) skipped = "long";
 
   if (skipped) {
     // no summary: one short request for kind + caption from the title and description
