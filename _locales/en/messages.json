@@ -87,5 +87,9 @@
   "confirmLong": { "message": "This video is $1 long. Summarizing it can take a while and uses more tokens." },
   "btnSummarize": { "message": "Summarize" },
   "btnCancel": { "message": "Cancel" },
-  "errSubtitlesBlocked": { "message": "This video has subtitles, but YouTube didn’t return them just now ($1). This usually passes in a moment; try again." }
+  "errSubtitlesBlocked": { "message": "This video has subtitles, but YouTube didn’t return them just now ($1). This usually passes in a moment; try again." },
+  "btnDetailed": { "message": "Detailed summary" },
+  "btnBrief": { "message": "Short summary" },
+  "statusDetailed": { "message": "Writing the detailed summary…" },
+  "detailHeading": { "message": "Detailed summary" }
 }

@@ -151,20 +151,21 @@ window.fetch = async (url, opts = {}) => {
     const body = JSON.parse(opts.body);
     const text = body.messages[0].content;
     const full = text.includes("Subtitles (may be auto-generated");
-    calls.push(`chat ${body.model} ${full ? "summary" : "caption"}`);
+    calls.push(`chat ${body.model} ${full ? (text.includes("the full content of the video") ? "detailed" : "brief") : "caption"}`);
     window.lastPrompt = text;
     await sleep(full ? 1200 : 500);
     if (text.includes("makes the model fail")) return ok({ error: { code: 503, message: "overloaded" } }, 503);
     if (body.model === "main-model" && full) return ok({ error: { code: 429 } }, 429); // main model out of quota
     const fun = text.includes("Televika");
     const force = text.includes("even if it is entertainment");
+    const detailed = text.includes("the full content of the video");
     const data = !full
       ? { kind: fun ? "fun" : "learn", caption: "معرفی از روی عنوان و توضیحات." }
       : fun && !force
         ? { kind: "fun", caption: "قسمت یازدهم یک سریال طنز.", summary: "", points: [] }
         : { kind: fun ? "fun" : "learn", caption: "توضیح ساده‌ی پایگاه‌داده‌های برداری.",
             summary: "پایگاه‌داده‌های برداری متن را به بردار تبدیل می‌کنند و نزدیک‌ترین‌ها را پیدا می‌کنند؛ نتیجه، جستجوی معنایی سریع است.",
-            points: ["embedding یعنی تبدیل متن به عدد", "ANN جستجوی تقریبی سریع است", "برای RAG کاربرد دارد"] };
+            points: detailed ? Array.from({ length: 12 }, (_, i) => `نکته‌ی ${i + 1}: توضیح کامل این بخش از ویدیو.`) : ["embedding یعنی تبدیل متن به عدد", "ANN جستجوی تقریبی سریع است", "برای RAG کاربرد دارد"] };
     return ok({ choices: [{ message: { content: "```json\n" + JSON.stringify(data) + "\n```" } }], usage: { prompt_tokens: full ? 1480 : 210 } });
   }
   return realFetch(url, opts);

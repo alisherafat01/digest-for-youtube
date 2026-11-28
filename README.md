@@ -2,7 +2,7 @@
 
 <h1 align="center">Digest for YouTube</h1>
 
-<p align="center">A <b>Summary</b> button on every YouTube thumbnail. One click gives you the idea of a video in 2–3 sentences plus everything it covers, point by point, made from the video's subtitles by the AI model you choose.</p>
+<p align="center">A <b>Summary</b> button on every YouTube thumbnail. One click gives you the idea of a video in 2–3 sentences and its key points, and one more click gives you everything it covers, point by point, made from the video's subtitles by the AI model you choose.</p>
 
 <p align="center"><a href="README.fa.md">فارسی</a></p>
 
@@ -11,7 +11,7 @@
 ## Features
 
 - **Summary chip on every thumbnail**: home, search, subscriptions, the watch-page sidebar and playlists, plus a **Summary** button under the title of the video you're watching. You don't have to open the video.
-- **Complete, not vague**: a 2–3 sentence summary, then the video's content point by point. If the speaker goes through 10 tips or experiences, you get all 10.
+- **Short or detailed**: a short summary by default (2–3 sentences and the key takeaways). Click **Detailed summary** for the whole content point by point: if the speaker goes through 10 tips or experiences, you get all 10. Both versions are saved.
 - **Learning vs. entertainment**: educational, technical and news videos get a summary and key points. Series, comedy, music and vlogs get a one-line intro, because they're meant to be watched; a **Summarize anyway** button is always there.
 - **Works with any AI model**: Google Gemini (free tier), Anthropic Claude, OpenAI, OpenRouter, DeepSeek, Groq or any OpenAI-compatible API. Only subtitle text is sent, so cheap, fast models are enough: a 5-minute video costs about 1,500 input tokens.
 - **Uses the video's spoken language**: picks manual subtitles first, then auto-generated ones in the original language (ignoring auto-dubbed tracks), and summarizes in the language you choose (21 languages).

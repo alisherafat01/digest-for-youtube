@@ -90,19 +90,25 @@ async function chatJson(s, prompt, onStatus) {
 
   const failures = [];
   for (const [i, model] of models.entries()) {
-    const r = await request(`${base}/chat/completions`, {
-      headers: authHeaders(s),
-      payload: { model, messages: [{ role: "user", content: prompt }] },
-    });
-    if (r.ok) {
+    let r;
+    let parsed = null;
+    // a reply that isn't valid JSON is usually a one-off: ask the same model once more
+    for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
+      r = await request(`${base}/chat/completions`, {
+        headers: authHeaders(s),
+        payload: { model, messages: [{ role: "user", content: prompt }] },
+      });
+      if (!r.ok) break;
       try {
         const j = JSON.parse(r.text);
         const content = j.choices?.[0]?.message?.content;
         const text = Array.isArray(content) ? content.map((p) => p.text || "").join("") : String(content || "");
-        return { data: parseJsonLoose(text), model, tokens: j.usage?.prompt_tokens };
-      } catch {
-        failures.push(`${model}: ${t("failNotJson")}`);
-      }
+        parsed = { data: parseJsonLoose(text), model, tokens: j.usage?.prompt_tokens };
+      } catch {}
+    }
+    if (parsed) return parsed;
+    if (r.ok) {
+      failures.push(`${model}: ${t("failNotJson")}`);
     } else if (r.status === 401 || (/api[ _-]?key/i.test(r.text) && [400, 403].includes(r.status))) {
       throw new UserError(t("errBadKey", r.status), "options");
     } else if (r.status === 402) {
@@ -165,32 +171,98 @@ function captionPrompt(meta, lang) {
   );
 }
 
-function summaryPrompt(meta, lang, transcript, force) {
+const OPENING_RULE = (lang) =>
+  "Its first words must be the subject itself, never a reference to the video, talk or speaker: no " +
+  `"This video…", "In this video…", "This talk…", "The speaker…", and no equivalent in ${lang} (in Persian, for ` +
+  "example, never start with «این ویدیو», «در این ویدیو» or «این سخنرانی»).";
+
+// The models tend to slip into the subtitles' language (or the English of the examples), so the
+// rule is stated up front and repeated at the end.
+const LANGUAGE_RULE = (lang) =>
+  `LANGUAGE: write caption, summary and every point entirely in ${lang}, including labels, whatever the ` +
+  `language of the subtitles. Examples below are in English only to show the format; write them in ${lang}. ` +
+  "Names of people, products and technical terms may stay as they are.";
+
+function promptHead(meta, lang, transcript, force) {
   return (
+    `${LANGUAGE_RULE(lang)}\n\n` +
     "Read the subtitles of this YouTube video.\n\n" +
     `${metaBlock(meta)}\n\n` +
     `Subtitles (may be auto-generated, unpunctuated and full of errors):\n"""\n${transcript}\n"""\n\n` +
-    `Write every text field in ${lang}.\n` +
     `${KIND_RULE}\n` +
     "caption: one short sentence saying what the video is about.\n" +
-    (force ? "Write summary and points even if it is entertainment.\n" : 'If kind is "fun", set summary to "" and points to [].\n') +
+    (force ? "Write summary and points even if it is entertainment.\n" : 'If kind is "fun", set summary to "" and points to [].\n')
+  );
+}
+
+const promptTail = (lang) =>
+  `\nReminder: every text field in ${lang}.\n\n` +
+  jsonOnly('{"kind": "fun" | "learn", "caption": "...", "summary": "...", "points": ["..."]}');
+
+// Short (default): the gist and the main takeaways.
+function briefPrompt(meta, lang, transcript, force) {
+  return (
+    promptHead(meta, lang, transcript, force) +
     "summary: two or three sentences that carry the whole idea: the topic, the main argument or finding, and the " +
-    "conclusion, so a reader gets it without watching. Its first words must be the subject itself, never a " +
-    'reference to the video, talk or speaker: no "This video…", "In this video…", "This talk…", "The speaker…", and ' +
-    `no equivalent in ${lang} (in Persian, for example, never start with «این ویدیو», «در این ویدیو» or «این سخنرانی»). ` +
-    'Bad: "This video explains how DNS works and…". Good: "DNS turns domain names into IP addresses through…".\n' +
+    `conclusion, so a reader gets it without watching. ${OPENING_RULE(lang)}\n` +
+    "points: 3 to 7 key takeaways, one short sentence each. Keep concrete numbers, names, recommendations and " +
+    "results. If the video is a list (e.g. 10 tips), give the most important items and say how many there are. " +
+    "Only what the subtitles actually say.\n" +
+    promptTail(lang)
+  );
+}
+
+// Detailed (on request): the whole content, so the reader can rely on it instead of watching.
+function detailedPrompt(meta, lang, transcript, force) {
+  return (
+    promptHead(meta, lang, transcript, force) +
+    `summary: three to five sentences with the topic, the main argument or finding, and the conclusion. ${OPENING_RULE(lang)}\n` +
     "points: the full content of the video, in order, detailed enough that the reader can rely on it instead of watching:\n" +
     "- Include every distinct idea, step, tip, example, experience, argument, number, name, tool, recommendation and conclusion.\n" +
-    '- If the speaker goes through a set of items (e.g. "10 experiences", "5 mistakes", "3 steps"), include every one ' +
-    "of them as its own point, in the same order, with its essential explanation. Never merge, skip or group them. " +
-    'Label each with its number from the video (e.g. "Lesson 3, …: …"), so the reader can see all of them are there.\n' +
-    "- Each point is one to three sentences. Start it with a short label and a colon when that helps " +
-    '(e.g. "Mistake 3, stale beans: …").\n' +
+    "- If the speaker goes through a set of items (e.g. 10 experiences, 5 mistakes, 3 steps), include every one of " +
+    "them as its own point, in the same order, with its essential explanation, labeled with its number. Never merge, " +
+    "skip or group them.\n" +
+    `- Each point is one to three sentences, optionally starting with a short label (in ${lang}) and a colon, ` +
+    'like "Mistake 3, stale beans: …".\n' +
     "- Use as many points as the content needs (often 5 to 25). Leave out only greetings, ads or sponsor segments, " +
     "repetition and requests to subscribe.\n" +
-    "- Only what the subtitles actually say; add nothing from outside knowledge.\n\n" +
-    jsonOnly('{"kind": "fun" | "learn", "caption": "...", "summary": "...", "points": ["..."]}')
+    "- Only what the subtitles actually say; add nothing from outside knowledge.\n" +
+    promptTail(lang)
   );
+}
+
+// Which writing system a text is mostly in, to catch points written in another language.
+function script(text) {
+  const counts = {
+    arabic: (text.match(/[؀-ۿ]/g) || []).length,
+    latin: (text.match(/[A-Za-zÀ-ɏ]/g) || []).length,
+    cyrillic: (text.match(/[Ѐ-ӿ]/g) || []).length,
+    cjk: (text.match(/[぀-ヿ一-鿿가-힯]/g) || []).length,
+    indic: (text.match(/[ऀ-෿]/g) || []).length,
+  };
+  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+}
+
+async function summarize(s, meta, lang, transcript, force, mode, status) {
+  const build = mode === "detailed" ? detailedPrompt : briefPrompt;
+  let prompt = build(meta, lang, transcript, force);
+  let out = await chatJson(s, prompt, status);
+  const points = Array.isArray(out.data.points) ? out.data.points.join(" ") : "";
+  if (out.data.summary && points && script(points) !== script(String(out.data.summary))) {
+    // the points came back in another language: ask once more, louder
+    prompt += `\n\nIMPORTANT: your previous answer wrote the points in the wrong language. Write ALL points in ${lang}.`;
+    out = await chatJson(s, prompt, status);
+  }
+  const data = out.data;
+  const summary = String(data.summary || "").trim();
+  return {
+    kind: data.kind === "fun" ? "fun" : "learn",
+    caption: String(data.caption || "").trim(),
+    summary,
+    points: summary ? (Array.isArray(data.points) ? data.points : []).map((p) => String(p).trim()).filter(Boolean) : [],
+    model: out.model,
+    tokens: out.tokens,
+  };
 }
 
 // Very long subtitles: keep the start and the end (where conclusions usually are).
@@ -210,18 +282,38 @@ function excerpt(text, max = 220) {
 }
 
 // ---------- the job ----------
-async function run({ meta, transcript, track, force, refresh }, send) {
+// mode "brief" (default) fills summary/points; mode "detailed" adds result.detail to the cached result.
+async function run({ meta, transcript, track, force, refresh, mode = "brief" }, send) {
   const key = CACHE_PREFIX + meta.id;
   const s = await getSettings();
   await checkConfig(s);
   const status = (text) => send({ type: "status", text });
-  const cached = refresh ? null : (await chrome.storage.local.get(key))[key];
-  if (usableCache(cached, s.language, force)) {
+  const stored = (await chrome.storage.local.get(key))[key];
+  const cached = refresh ? null : stored;
+  if (usableCache(cached, s.language, force, mode)) {
     send({ type: "done", result: cached, fromCache: true });
     return;
   }
 
   const lang = languageName(s.language, "en");
+
+  if (mode === "detailed" && transcript) {
+    status(t("statusDetailed"));
+    const d = await summarize(s, meta, lang, clip(transcript), true, "detailed", status);
+    const base = usableCache(stored, s.language, false) && stored.summary ? stored : null;
+    const result = base
+      ? { ...base }
+      : { id: meta.id, title: meta.title, channel: meta.channel, seconds: meta.seconds, lang: s.language,
+          v: CACHE_VERSION, kind: d.kind, caption: d.caption, summary: d.summary, points: d.points.slice(0, 7),
+          model: d.model, track };
+    delete result.skipped;
+    result.detail = { summary: d.summary, points: d.points, model: d.model, tokens: d.tokens };
+    result.at = Date.now();
+    await chrome.storage.local.set({ [key]: result });
+    send({ type: "done", result });
+    return;
+  }
+
   const result = { id: meta.id, title: meta.title, channel: meta.channel, seconds: meta.seconds, lang: s.language, v: CACHE_VERSION, at: Date.now() };
   let skipped = null;
   if (meta.live) skipped = "live";
@@ -246,15 +338,9 @@ async function run({ meta, transcript, track, force, refresh }, send) {
     }
   } else {
     status(t("statusSummarizing", track?.label || ""));
-    const { data, model, tokens } = await chatJson(s, summaryPrompt(meta, lang, clip(transcript), force), status);
-    result.kind = data.kind === "fun" ? "fun" : "learn";
-    result.caption = String(data.caption || "").trim();
-    result.summary = String(data.summary || "").trim();
-    result.points = result.summary
-      ? (Array.isArray(data.points) ? data.points : []).map((p) => String(p).trim()).filter(Boolean)
-      : [];
+    const b = await summarize(s, meta, lang, clip(transcript), force, "brief", status);
+    Object.assign(result, b, { track });
     if (!result.summary) result.skipped = result.kind === "fun" && !force ? "fun" : "empty";
-    Object.assign(result, { model, tokens, track });
   }
 
   await chrome.storage.local.set({ [key]: result });

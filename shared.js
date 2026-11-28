@@ -79,8 +79,9 @@
   // current language; skipped "long" (old versions) and "notranscript" from before v2 (a
   // download failure could be stored as "no subtitles") are redone.
   const CACHE_VERSION = 2;
-  function usableCache(cached, language, force) {
+  function usableCache(cached, language, force, mode = "brief") {
     if (!cached) return false;
+    if (mode === "detailed" && !cached.detail) return false;
     if (cached.skipped === "long") return false;
     if (cached.skipped === "notranscript" && !(cached.v >= CACHE_VERSION)) return false;
     if (cached.lang && cached.lang !== language) return false;

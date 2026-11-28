@@ -314,16 +314,18 @@
       }
     },
 
-    async start(force, refresh) {
+    // mode "brief" (the default short summary) or "detailed" (the whole content, on request)
+    async start(force, refresh, mode = "brief") {
       this.disconnect();
       const cur = this.current;
+      cur.showDetail = mode === "detailed";
       const settings = await getSettings();
       if (!refresh) {
         // a cached result needs no YouTube request at all
         const key = CACHE_PREFIX + cur.id;
         const cached = (await chrome.storage.local.get(key))[key];
         if (cur !== this.current) return;
-        if (usableCache(cached, settings.language, force)) {
+        if (usableCache(cached, settings.language, force, mode)) {
           setButtonsState(cur.id, cached.summary ? "done" : "seen");
           this.render({ result: cached, fromCache: true });
           return;
@@ -350,7 +352,7 @@
       }
       // long video: ask first, it costs more tokens and time
       if (transcript && meta.seconds > LONG_SECONDS && !cur.longOk) {
-        cur.pending = { force, refresh };
+        cur.pending = { force, refresh, mode };
         this.render({ confirmLong: true });
         return;
       }
@@ -387,7 +389,7 @@
           this.render({ error: t("errDisconnected") });
         }
       });
-      port.postMessage({ type: "start", meta, transcript, track, force, refresh });
+      port.postMessage({ type: "start", meta, transcript, track, force, refresh, mode });
     },
 
     action(act) {
@@ -397,15 +399,23 @@
       else if (act === "force") this.start(true, false);
       else if (act === "retry") {
         if (!cur.video?.transcript) cur.video = null; // ask YouTube again too
-        this.start(false, true);
-      }
-      else if (act === "confirmLong") {
+        this.start(false, true, cur.showDetail ? "detailed" : "brief");
+      } else if (act === "detail") {
+        if (this.lastResult?.detail) {
+          cur.showDetail = true;
+          this.render({ ...this.last, status: null });
+        } else this.start(false, false, "detailed");
+      } else if (act === "brief") {
+        cur.showDetail = false;
+        this.render(this.last);
+      } else if (act === "confirmLong") {
         cur.longOk = true;
-        this.start(cur.pending?.force || false, cur.pending?.refresh || false);
+        this.start(cur.pending?.force || false, cur.pending?.refresh || false, cur.pending?.mode || "brief");
       } else if (act === "watch") location.href = `/watch?v=${cur.id}`;
       else if (act === "copy") {
         const r = this.lastResult;
-        const text = [r.title, r.summary || r.caption, ...(r.points || []).map((p) => "• " + p), `https://www.youtube.com/watch?v=${r.id}`]
+        const v = cur.showDetail && r.detail ? r.detail : r;
+        const text = [r.title, v.summary || r.caption, ...(v.points || []).map((p) => "• " + p), `https://www.youtube.com/watch?v=${r.id}`]
           .filter(Boolean)
           .join("\n");
         navigator.clipboard.writeText(text).then(() => {
@@ -437,10 +447,12 @@
       } else if (confirmLong) {
         html += `<div class="note">${esc(t("confirmLong", fmtDuration(m?.seconds)))}</div>`;
       } else if (r) {
-        if (r.summary) {
-          html += `<h4>${esc(t("summaryHeading"))}</h4><p class="summary" dir="${textDir}">${esc(r.summary)}</p>`;
-          if (r.points?.length) {
-            html += `<h4>${esc(t("pointsHeading"))}</h4><ul dir="${textDir}">${r.points.map((p) => `<li>${pointHtml(p)}</li>`).join("")}</ul>`;
+        // the detailed version when the user asked for it, otherwise the short one
+        const v = cur.showDetail && r.detail ? r.detail : r;
+        if (v.summary) {
+          html += `<h4>${esc(t(v === r ? "summaryHeading" : "detailHeading"))}</h4><p class="summary" dir="${textDir}">${esc(v.summary)}</p>`;
+          if (v.points?.length) {
+            html += `<h4>${esc(t("pointsHeading"))}</h4><ul dir="${textDir}">${v.points.map((p) => `<li>${pointHtml(p)}</li>`).join("")}</ul>`;
           }
         } else {
           const why = {
@@ -455,8 +467,8 @@
         const foot = [
           fromCache ? t("footCache") : "",
           r.track?.label ? t("footSource", r.track.label) : "",
-          r.model,
-          r.tokens ? t("footTokens", r.tokens.toLocaleString(uiLanguage())) : "",
+          v.model || r.model,
+          v.tokens ? t("footTokens", v.tokens.toLocaleString(uiLanguage())) : "",
         ].filter(Boolean);
         if (foot.length) html += `<div class="foot">${esc(foot.join(" · "))}</div>`;
         this.lastResult = r;
@@ -475,6 +487,7 @@
         actions += button("confirmLong", "btnSummarize", true) + button("cancel", "btnCancel");
       } else if (r) {
         if (!r.summary && r.skipped === "fun") actions += button("force", "btnForce", true);
+        if (r.summary) actions += cur.showDetail && r.detail ? button("brief", "btnBrief") : button("detail", "btnDetailed", true);
         if (r.summary || r.caption) actions += button("copy", "btnCopy");
         if (r.summary || r.skipped === "empty") actions += button("retry", "btnResummarize");
         if (r.skipped === "notranscript") actions += button("retry", "btnRetry");
